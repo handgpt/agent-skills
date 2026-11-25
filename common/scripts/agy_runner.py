@@ -31,12 +31,33 @@ DEFAULT_TIMEOUT_SECONDS = 1200
 DEFAULT_AGY_MODEL = "Gemini 3.8 Flash (High)"
 DEFAULT_AGY_AUTH_RETRIES = 5
 SUPPORTED_AGY_MODELS = (
+    "Gemini 4 Neon (High)",
+    "Gemini 4 Neon (XHigh)",
+    "Gemini 4 Neon (Medium)",
+    "Gemini 4 Neon (Low)",
+    "Gemini 4 Carbon (Medium)",
+    "Gemini 4 Carbon (High)",
+    "Gemini 4 Carbon (Low)",
+    "Gemini 4 Argon (Medium)",
+    "Gemini 4 Argon (High)",
+    "Gemini 4 Argon (Low)",
+    "Gemini 4 Hydrogen (High)",
+    "Gemini 4 Hydrogen (XHigh)",
+    "Gemini 4 Hydrogen (Medium)",
+    "Gemini 4 Hydrogen (Low)",
+    "Orchestrator (Neon)",
+    "Orchestrator (Carbon)",
+    "Orchestrator (Argon)",
     "Gemini 3.8 Flash (High)",
-    "Gemini 3.7 Flash (High)",
-    "Gemini 3.5 Flash (High)",
-    "Gemini 3.1 Pro (High)",
-    "Claude Sonnet 4.6 (Thinking)",
-    "Claude Opus 4.6 (Thinking)",
+    "Gemini 3.8 Flash (Medium)",
+    "Gemini 3.8 Flash (Low)",
+    "Claude Opus 5.5 (Low)",
+    "Claude Opus 5.5 (Medium)",
+    "Claude Opus 5.5 (High)",
+    "Claude Sonnet 5.5 (Low)",
+    "Claude Sonnet 5.5 (Medium)",
+    "Claude Sonnet 5.5 (High)",
+    "GPT-OSS 120B (Medium)",
 )
 MAX_OUTPUT_CHARS = 12000
 MAX_PROGRESS_TEXT_CHARS = 500

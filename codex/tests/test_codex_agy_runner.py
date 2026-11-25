@@ -222,8 +222,8 @@ class AgyRunnerTests(unittest.TestCase):
             with self.assertRaisesRegex(ValueError, "Unsupported Antigravity model"):
                 agy_runner._configured_agy_model({})
 
-    def test_configured_model_keeps_previous_flash_high_overrides(self) -> None:
-        for model in ("Gemini 3.7 Flash (High)", "Gemini 3.5 Flash (High)"):
+    def test_configured_model_accepts_current_overrides(self) -> None:
+        for model in ("Gemini 4 Neon (XHigh)", "Claude Sonnet 5.5 (High)"):
             with self.subTest(model=model):
                 with patch.dict(os.environ, {"CODEX_AGY_MODEL": ""}):
                     self.assertEqual(agy_runner._configured_agy_model({"model": model}), model)
