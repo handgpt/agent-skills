@@ -170,11 +170,11 @@ class AgyRunnerTests(unittest.TestCase):
     def test_default_mode_is_interactive(self) -> None:
         self.assertEqual(agy_runner.DEFAULT_MODE, "interactive")
 
-    def test_default_model_is_gemini_3_8_flash_high(self) -> None:
-        self.assertEqual(agy_runner.DEFAULT_AGY_MODEL, "Gemini 3.8 Flash (High)")
+    def test_default_model_is_gemini_4_neon_medium(self) -> None:
+        self.assertEqual(agy_runner.DEFAULT_AGY_MODEL, "Gemini 4 Neon (Medium)")
         self.assertIn(agy_runner.DEFAULT_AGY_MODEL, agy_runner.SUPPORTED_AGY_MODELS)
         with patch.dict(os.environ, {"CODEX_AGY_MODEL": ""}):
-            self.assertEqual(agy_runner._configured_agy_model({}), "Gemini 3.8 Flash (High)")
+            self.assertEqual(agy_runner._configured_agy_model({}), "Gemini 4 Neon (Medium)")
 
     def test_mode_can_be_loaded_from_config_or_env(self) -> None:
         with tempfile.TemporaryDirectory() as tmp_dir:

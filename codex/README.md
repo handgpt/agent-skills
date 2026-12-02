@@ -79,7 +79,7 @@ Antigravity options in `$CODEX_HOME/agy_cli.json`:
 }
 ```
 
-The runner defaults to `Gemini 3.8 Flash (High)`. Omit `model` to follow the
+The runner defaults to `Gemini 4 Neon (Medium)`. Omit `model` to follow the
 runner default; an explicit `model` is preserved on reinstall and takes precedence
 over the default. Supported model values are maintained in
 `common/scripts/agy_runner.py`; unsupported values produce an actionable error.
