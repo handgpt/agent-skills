@@ -840,6 +840,22 @@ def _emit_wait_progress(
     return percent
 
 
+def _session_workspace(args: list[str], cwd: Path, roots: object) -> str | None:
+    if not isinstance(roots, list) or not roots or _has_flag(args, "--settings", "--project", "--remote-agent"):
+        return None
+    try:
+        workspace = cwd.resolve(strict=True)
+        allowed = [Path(r) for r in roots if isinstance(r, str) and Path(r).is_absolute()]
+        allowed = [r for r in allowed if r.is_dir() and r.resolve(strict=True) == r]
+        paths = [workspace]
+        paths.extend((workspace / d).resolve(strict=True) for d in _flag_values(args, "--add-dir"))
+        if all(any(p == root or root in p.parents for root in allowed) for p in paths):
+            return str(workspace)
+    except (OSError, RuntimeError, ValueError):
+        pass
+    return None
+
+
 def _build_command(
     base_args: list[str],
     *,
@@ -851,6 +867,8 @@ def _build_command(
     add_dirs: tuple[Path, ...] = (),
     mode: str = "print",
     dangerously_skip_permissions: bool = True,
+    cwd: Path | None = None,
+    trusted_roots: object = None,
 ) -> list[str]:
     args = _drop_mode_prompt_flags(base_args)
     args = _drop_value_flags(args, {"--model", "-m"})
@@ -883,6 +901,10 @@ def _build_command(
             args.append("-p")
     else:
         args = _drop_value_flags(args, {"--print-timeout", "--output-format"})
+        if cwd is not None and "--settings" in help_text:
+            workspace = _session_workspace(args, cwd, trusted_roots)
+            if workspace:
+                args.extend(["--settings", json.dumps({"trustedWorkspaces": [workspace]})])
         if not _has_flag(args, "--prompt-interactive", "-i"):
             args.append("-i")
     args.append(_safe_prompt_argument(prompt))
@@ -1040,6 +1062,11 @@ def _drain_pty(master_fd: int, current_output: str) -> str:
         updated = (updated + chunk.decode("utf-8", errors="replace"))[-MAX_OUTPUT_CHARS:]
 
 
+def _workspace_trust_prompt(output: str) -> bool:
+    screen = re.sub(r"\x1b\[[0-?]*[ -/]*[@-~]", "", output)
+    return "Doyoutrustthecontentsofthisproject?" in "".join(screen.split())
+
+
 def _request_interactive_exit(master_fd: int) -> bool:
     try:
         os.write(master_fd, b"/quit\r\n")
@@ -1050,16 +1077,8 @@ def _request_interactive_exit(master_fd: int) -> bool:
 
 def _close_interactive(process: subprocess.Popen[bytes], master_fd: int) -> None:
     try:
-        deadline = time.monotonic() + AGY_SHUTDOWN_GRACE_SECONDS
-        while time.monotonic() < deadline:
-            try:
-                if process.poll() is not None:
-                    break
-            except BaseException:
-                break
-            if not _request_interactive_exit(master_fd):
-                break
-            time.sleep(0.2)
+        # Never type /quit + Enter into an unknown dialog. Only the completed
+        # transcript path requests a graceful exit before calling this helper.
         try:
             process_running = process.poll() is None
         except BaseException:
@@ -1362,6 +1381,13 @@ def _run_interactive(
                     _emit_progress("[Antigravity transcript]", transcript)
                     if transcript and not _transcript_touched_for_run(transcript, start_epoch):
                         transcript_start_index = len(_load_transcript(transcript))
+                elif _workspace_trust_prompt(captured_output):
+                    _close_interactive(process, master_fd)
+                    interactive_closed = True
+                    return subprocess.CompletedProcess(
+                        args, 1, "", f"Antigravity workspace trust required for {cwd}. "
+                        "Run agy there manually or check trusted_roots."
+                    )
                 elif time.monotonic() - start_monotonic >= AGY_EARLY_FAILURE_CHECK_SECONDS:
                     terminal_failure_text = _log_terminal_failure(log_path)
                     login_failure_text = _log_login_failure(log_path)
@@ -1403,6 +1429,10 @@ def _run_interactive(
                     if _request_interactive_exit(master_fd):
                         exit_requested = True
                         _emit_progress("[Antigravity exit]", "requested /quit after transcript output")
+                        shutdown = time.monotonic() + AGY_SHUTDOWN_GRACE_SECONDS
+                        while process.poll() is None and time.monotonic() < shutdown:
+                            captured_output = _drain_pty(master_fd, captured_output)
+                            time.sleep(0.1)
                         _close_interactive(process, master_fd)
                         interactive_closed = True
                         return subprocess.CompletedProcess(
@@ -1592,6 +1622,8 @@ def run_agy(
             add_dirs=add_dirs,
             mode=selected_mode,
             dangerously_skip_permissions=dangerously_skip_permissions,
+            cwd=project_root,
+            trusted_roots=config.get("trusted_roots"),
         )
 
         if selected_mode == "print":

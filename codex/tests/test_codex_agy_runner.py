@@ -63,6 +63,36 @@ agy_runner, advisory_common = _load_runner_module()
 
 
 class AgyRunnerTests(unittest.TestCase):
+    def test_wrapped_workspace_trust_prompt(self) -> None:
+        self.assertTrue(agy_runner._workspace_trust_prompt(
+            "Do you \x1b[1mtrust\x1b[0m the con\r\ntents of this project?"
+        ))
+
+    def test_session_trust_is_scoped_to_interactive_cwd(self) -> None:
+        cwd = Path.cwd().resolve()
+        for mode in ("interactive", "print"):
+            args = agy_runner._build_command(
+                ["agy"], help_text="--settings --output-format", mode=mode,
+                prompt="review", print_timeout="", log_file="", model="",
+                cwd=cwd, trusted_roots=[str(cwd.parent)],
+            )
+            if mode == "interactive":
+                self.assertEqual(json.loads(args[args.index("--settings") + 1]), {"trustedWorkspaces": [str(cwd)]})
+            else:
+                self.assertNotIn("--settings", args)
+
+    def test_session_trust_rejects_escapes_and_existing_settings(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp).resolve() / "project"
+            root.mkdir()
+            outside = root.with_name("project-other")
+            outside.mkdir()
+            link = root / "link"
+            link.symlink_to(outside)
+            for cwd, args in ((outside, []), (link, []), (root, ["--add-dir", str(link)]),
+                              (root, ["--settings={}"])):
+                self.assertIsNone(agy_runner._session_workspace(args, cwd, [str(root)]))
+
     def test_build_command_adds_default_model_and_workspace_dirs(self) -> None:
         with tempfile.TemporaryDirectory() as tmp_dir:
             root = Path(tmp_dir)

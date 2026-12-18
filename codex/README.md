@@ -79,6 +79,14 @@ Antigravity options in `$CODEX_HOME/agy_cli.json`:
 }
 ```
 
+Optional `"trusted_roots": ["/absolute/path/to/projects"]` enables session-only
+workspace trust in interactive mode on agy versions supporting `--settings`.
+Use canonical directories containing only trusted projects: all descendants
+qualify, including newly cloned repositories. The working directory and every
+`--add-dir` must resolve inside configured roots. Only the working directory
+is passed as trusted. Existing `--settings` is never overwritten. Without this
+option, trust new workspaces manually in agy before running the advisor.
+
 The runner defaults to `Gemini 4 Neon (Medium)`. Omit `model` to follow the
 runner default; an explicit `model` is preserved on reinstall and takes precedence
 over the default. Supported model values are maintained in
