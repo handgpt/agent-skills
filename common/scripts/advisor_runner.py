@@ -293,8 +293,9 @@ def _run_advisory_inner(
     project_root = advisory_common._multi_project_workspace_root(
         project_roots, default_project_root, workspace_boundary
     )
-    focus_root = advisory_common._focus_scope_root(args.context_file, project_root, project_roots)
-    context_entries = advisory_common.describe_paths(args.context_file, project_root, project_roots)
+    context_paths = advisory_common.resolve_context_args(args.context_file, workspace_boundary, project_root)
+    focus_root = advisory_common._focus_scope_root(context_paths, project_root, project_roots)
+    context_entries = advisory_common.describe_paths(context_paths, project_root, project_roots)
     resolved_output_contract = (
         output_contract_builder(args) if output_contract_builder else output_contract
     )
@@ -362,5 +363,5 @@ def _run_advisory_inner(
             print(stdout[:MAX_OUTPUT_CHARS], file=sys.stderr)
         return 5
 
-    print(stdout[:MAX_OUTPUT_CHARS])
+    print(stdout if provider == "agy" else stdout[:MAX_OUTPUT_CHARS])
     return 0

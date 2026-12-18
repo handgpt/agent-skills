@@ -243,6 +243,25 @@ def _project_roots_in_scope(
     return tuple(in_scope_roots) if in_scope_roots else (project_root.resolve(),)
 
 
+def resolve_context_args(raw_paths: list[str], workspace: Path, project: Path) -> list[str]:
+    """Use the same base as --project-root, retaining project-relative shorthand."""
+    paths = []
+    for raw in raw_paths:
+        path = _workspace_path(raw, workspace)
+        if path is None:
+            continue
+        relative = Path(raw.strip()).expanduser()
+        if not relative.is_absolute():
+            if not _is_within(path, project):
+                path = project / relative
+            elif project == workspace and not path.exists() and not path.is_symlink():
+                local = Path.cwd() / relative
+                if _is_within(local.resolve(), workspace) and local.exists():
+                    path = local
+        paths.append(str(path))
+    return paths
+
+
 def _context_paths(
     raw_paths: list[str],
     project_root: Path,

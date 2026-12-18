@@ -16,6 +16,22 @@ import advisory_common
 
 
 class AdvisoryCommonTests(unittest.TestCase):
+    def test_workspace_context_is_not_prefixed_twice(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            workspace = Path(tmp).resolve()
+            project = workspace / "app"
+            project.mkdir()
+            (project / "main.py").touch()
+            (workspace / "shared.py").touch()
+            (project / "shared.py").touch()
+            paths = advisory_common.resolve_context_args(
+                ["app/main.py", "main.py", "app/deleted.py", "../outside", "shared.py"], workspace, project
+            )
+            self.assertEqual(
+                advisory_common._context_paths(paths, project),
+                [project / "main.py", project / "deleted.py", project / "shared.py"],
+            )
+
     def test_describe_paths_filters_outside_workspace(self) -> None:
         with tempfile.TemporaryDirectory() as tmp_dir:
             project_root = Path(tmp_dir) / "workspace"

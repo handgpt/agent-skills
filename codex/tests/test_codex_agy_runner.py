@@ -63,6 +63,27 @@ agy_runner, advisory_common = _load_runner_module()
 
 
 class AgyRunnerTests(unittest.TestCase):
+    def test_index_warning_cannot_bind_conversation(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            log = Path(tmp) / "cli.log"
+            warning = "conversationsearch: oversized step: conversation=11111111-1111-1111-1111-111111111111\n"
+            log.write_text(warning, encoding="utf-8")
+            self.assertEqual(agy_runner._conversation_id_from_log(log), "")
+            current = "22222222-2222-2222-2222-222222222222"
+            log.write_text(warning + "Created conversation " + current, encoding="utf-8")
+            self.assertEqual(agy_runner._conversation_id_from_log(log), current)
+
+    def test_truncated_answer_uses_matching_full_step(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            path = Path(tmp) / "transcript.jsonl"
+            step = dict(step_index=4, source="MODEL", type="PLANNER_RESPONSE", status="DONE")
+            compact = dict(step, content="a<truncated 1 bytes>c", truncated_fields=["content"])
+            full = [dict(step, content="abc"), dict(step, step_index=5, content="unrelated")]
+            path.with_name("transcript_full.jsonl").write_text(
+                "\n".join(map(json.dumps, full)), encoding="utf-8"
+            )
+            self.assertEqual(agy_runner._latest_model_text([compact], transcript=path), "abc")
+
     def test_wrapped_workspace_trust_prompt(self) -> None:
         self.assertTrue(agy_runner._workspace_trust_prompt(
             "Do you \x1b[1mtrust\x1b[0m the con\r\ntents of this project?"

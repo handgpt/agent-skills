@@ -68,10 +68,8 @@ UUID_TEXT = r"[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-
 CONVERSATION_PATTERNS = (
     re.compile(rf"Created conversation\s+({UUID_TEXT})"),
     re.compile(rf"Streaming conversation\s+({UUID_TEXT})"),
-    re.compile(rf"conversation=({UUID_TEXT})"),
     re.compile(rf"Forwarding user message to conversation\s+({UUID_TEXT})"),
     re.compile(rf"Sending user message to conversation\s+({UUID_TEXT})"),
-    re.compile(rf"--conversation=?\s*({UUID_TEXT})"),
 )
 AUTH_FAILURE_MARKERS = (
     "you are not logged into antigravity",
@@ -486,13 +484,14 @@ def _conversation_id_from_log(log_path: Path | None) -> str:
         lines = _read_log_lines(log_path)
     except Exception:
         return ""
-    discovered: list[str] = []
+    # Startup search/index messages reference unrelated historical conversations.
     for line in lines:
+        message = re.sub(r"^[IWE]\d{4}\s+\S+\s+\d+\s+\S+\.go:\d+\]\s+", "", line)
         for pattern in CONVERSATION_PATTERNS:
-            match = pattern.search(line)
+            match = pattern.match(message)
             if match:
-                discovered.append(match.group(1))
-    return discovered[0] if discovered else ""
+                return match.group(1)
+    return ""
 
 
 def _read_log_lines(log_path: Path | None) -> list[str]:
@@ -715,7 +714,35 @@ def _turn_start_index_after(
     return 0
 
 
-def _latest_model_text(records: list[dict[str, Any]], turn_start_index: int = 0) -> str:
+class _IncompleteResponse(Exception):
+    pass
+
+
+def _full_response(transcript: Path, record: dict[str, Any], deadline: float) -> str:
+    full_path = transcript.with_name("transcript_full.jsonl")
+    keys = ("step_index", "created_at", "source", "type", "status")
+    # The compact and full logs can be flushed a little apart.
+    stop = min(deadline, time.monotonic() + AGY_SHUTDOWN_GRACE_SECONDS)
+    while True:
+        for candidate in reversed(_load_transcript(full_path)):
+            if record.get("step_index") is None or not all(candidate.get(k) == record.get(k) for k in keys):
+                continue
+            text = candidate.get("content")
+            if (
+                isinstance(text, str) and text.strip() and not candidate.get("tool_calls")
+                and "content" not in (candidate.get("truncated_fields") or [])
+            ):
+                return text.strip()
+        remaining = stop - time.monotonic()
+        if remaining <= 0:
+            raise _IncompleteResponse(f"Antigravity response truncated; no matching complete step in {full_path}")
+        time.sleep(min(0.25, remaining))
+
+
+def _latest_model_text(
+    records: list[dict[str, Any]], turn_start_index: int = 0, transcript: Path | None = None,
+    deadline: float = float("inf"),
+) -> str:
     start_index = max(0, min(int(turn_start_index or 0), len(records)))
     if _has_running_records(records[start_index:]):
         return ""
@@ -728,6 +755,8 @@ def _latest_model_text(records: list[dict[str, Any]], turn_start_index: int = 0)
             continue
         if record.get("tool_calls"):
             continue
+        if transcript and "content" in (record.get("truncated_fields") or []):
+            return _full_response(transcript, record, deadline)
         text = str(record.get("content") or "").strip()
         if text:
             return text
@@ -764,6 +793,8 @@ def _latest_run_model_text(
     start_epoch: float,
     transcript_epoch: float = 0.0,
     min_record_index: int = 0,
+    transcript: Path | None = None,
+    deadline: float = float("inf"),
 ) -> str:
     if (
         start_epoch > 0
@@ -774,6 +805,8 @@ def _latest_run_model_text(
     return _latest_model_text(
         records,
         _turn_start_index_after(records, prompt, start_epoch, min_record_index),
+        transcript,
+        deadline,
     )
 
 
@@ -1422,6 +1455,8 @@ def _run_interactive(
                             start_epoch,
                             _path_mtime_epoch(transcript),
                             transcript_start_index,
+                            transcript,
+                            start_monotonic + timeout_seconds,
                         )
                         or latest_text
                     )
@@ -1487,6 +1522,8 @@ def _run_interactive(
                             start_epoch,
                             _path_mtime_epoch(transcript),
                             transcript_start_index,
+                            transcript,
+                            start_monotonic + timeout_seconds,
                         )
                         or latest_text
                     )
@@ -1548,6 +1585,10 @@ def _run_interactive(
                     ),
                 )
             time.sleep(AGY_POLL_SECONDS)
+    except _IncompleteResponse as exc:
+        if process is not None and master_fd is not None:
+            _close_interactive(process, master_fd)
+        return subprocess.CompletedProcess(args, 1, "", str(exc))
     except BaseException:
         if not interactive_closed and process is not None and master_fd is not None:
             _close_interactive(process, master_fd)
