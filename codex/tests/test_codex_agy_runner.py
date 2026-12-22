@@ -63,6 +63,20 @@ agy_runner, advisory_common = _load_runner_module()
 
 
 class AgyRunnerTests(unittest.TestCase):
+    def test_private_scratch_requires_explicit_session_scope(self) -> None:
+        with tempfile.TemporaryDirectory(dir="/tmp") as tmp:
+            root = Path(tmp)
+            project = root / "project"
+            project.mkdir()
+            with patch.dict(os.environ, {"CODEX_AGY_TEMP_ROOT": tmp}):
+                self.assertEqual(agy_runner._session_workspace([], project, None), str(project.resolve()))
+                self.assertNotIn("CODEX_AGY_TEMP_ROOT", agy_runner._agy_environment({}))
+                self.assertIsNone(agy_runner._session_workspace(["--add-dir", "/tmp"], project, None))
+                root.chmod(0o755)
+                self.assertIsNone(agy_runner._session_workspace([], project, None))
+            with patch.dict(os.environ, {"CODEX_AGY_TEMP_ROOT": ""}):
+                self.assertIsNone(agy_runner._session_workspace([], project, None))
+
     def test_index_warning_cannot_bind_conversation(self) -> None:
         with tempfile.TemporaryDirectory() as tmp:
             log = Path(tmp) / "cli.log"
@@ -221,11 +235,11 @@ class AgyRunnerTests(unittest.TestCase):
     def test_default_mode_is_interactive(self) -> None:
         self.assertEqual(agy_runner.DEFAULT_MODE, "interactive")
 
-    def test_default_model_is_gemini_4_neon_medium(self) -> None:
-        self.assertEqual(agy_runner.DEFAULT_AGY_MODEL, "Gemini 4 Neon (Medium)")
+    def test_default_model_is_gemini_neon_medium(self) -> None:
+        self.assertEqual(agy_runner.DEFAULT_AGY_MODEL, "Gemini Neon (Medium)")
         self.assertIn(agy_runner.DEFAULT_AGY_MODEL, agy_runner.SUPPORTED_AGY_MODELS)
         with patch.dict(os.environ, {"CODEX_AGY_MODEL": ""}):
-            self.assertEqual(agy_runner._configured_agy_model({}), "Gemini 4 Neon (Medium)")
+            self.assertEqual(agy_runner._configured_agy_model({}), "Gemini Neon (Medium)")
 
     def test_mode_can_be_loaded_from_config_or_env(self) -> None:
         with tempfile.TemporaryDirectory() as tmp_dir:
@@ -274,7 +288,7 @@ class AgyRunnerTests(unittest.TestCase):
                 agy_runner._configured_agy_model({})
 
     def test_configured_model_accepts_current_overrides(self) -> None:
-        for model in ("Gemini 4 Neon (XHigh)", "Claude Sonnet 5.5 (High)"):
+        for model in ("Gemini Neon (XHigh)", "Claude Sonnet 5.5 (High)"):
             with self.subTest(model=model):
                 with patch.dict(os.environ, {"CODEX_AGY_MODEL": ""}):
                     self.assertEqual(agy_runner._configured_agy_model({"model": model}), model)

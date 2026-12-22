@@ -10,6 +10,7 @@ import select
 import shlex
 import shutil
 import signal
+import stat
 import subprocess
 import sys
 import tempfile
@@ -28,23 +29,26 @@ except ImportError:  # pragma: no cover - platform dependent
 
 
 DEFAULT_TIMEOUT_SECONDS = 1200
-DEFAULT_AGY_MODEL = "Gemini 4 Neon (Medium)"
+DEFAULT_AGY_MODEL = "Gemini Neon (Medium)"
 DEFAULT_AGY_AUTH_RETRIES = 5
 SUPPORTED_AGY_MODELS = (
-    "Gemini 4 Neon (High)",
-    "Gemini 4 Neon (XHigh)",
-    "Gemini 4 Neon (Medium)",
-    "Gemini 4 Neon (Low)",
-    "Gemini 4 Carbon (Medium)",
-    "Gemini 4 Carbon (High)",
-    "Gemini 4 Carbon (Low)",
-    "Gemini 4 Hydrogen (High)",
-    "Gemini 4 Hydrogen (XHigh)",
-    "Gemini 4 Hydrogen (Medium)",
-    "Gemini 4 Hydrogen (Low)",
+    "Gemini Neon (High)",
+    "Gemini Neon (XHigh)",
+    "Gemini Neon (Medium)",
+    "Gemini Neon (Low)",
+    "Gemini Carbon (Medium)",
+    "Gemini Carbon (High)",
+    "Gemini Carbon (Low)",
+    "Gemini Helium (High)",
+    "Gemini Helium (XHigh)",
+    "Gemini Helium (Medium)",
+    "Gemini Helium (Low)",
+    "Gemini Hydrogen (High)",
+    "Gemini Hydrogen (XHigh)",
+    "Gemini Hydrogen (Medium)",
+    "Gemini Hydrogen (Low)",
     "Orchestrator (Neon)",
     "Orchestrator (Carbon)",
-    "Orchestrator (Argon)",
     "Claude Opus 5.5 (Low)",
     "Claude Opus 5.5 (Medium)",
     "Claude Opus 5.5 (High)",
@@ -333,6 +337,8 @@ def _base_command(
 def _agy_environment(env_overrides: dict[str, str]) -> dict[str, str]:
     env = os.environ.copy()
     env.update(env_overrides)
+    env.pop("CODEX_AGY_TEMP_ROOT", None)
+    env.pop("CLAUDE_AGY_TEMP_ROOT", None)
     env.setdefault("TERM", "xterm-256color")
     env.setdefault("COLORTERM", "truecolor")
     return env
@@ -873,13 +879,49 @@ def _emit_wait_progress(
     return percent
 
 
+def _private_temp_root() -> Path | None:
+    """Accept only an explicitly selected, private child of an OS temp directory."""
+    raw = os.getenv(f"{_PLATFORM.env_prefix}_AGY_TEMP_ROOT")
+    if not raw or os.name != "posix":
+        return None
+    path = Path(raw)
+    if not path.is_absolute() or ".." in path.parts:
+        return None
+    try:
+        base = Path("/tmp")
+        if path.parent not in (base, base.resolve(strict=True)):
+            if sys.platform != "darwin":
+                return None
+            system_tmp = subprocess.check_output(
+                ["/usr/bin/getconf", "DARWIN_USER_TEMP_DIR"], text=True, timeout=2
+            ).strip()
+            base = Path(system_tmp)
+            if not base.is_absolute() or path.parent not in (base, base.resolve(strict=True)):
+                return None
+        parent = base.stat()
+        if parent.st_uid not in (0, os.geteuid()) or (
+            parent.st_mode & 0o022 and not parent.st_mode & stat.S_ISVTX
+        ):
+            return None
+        info = path.lstat()
+        if not stat.S_ISDIR(info.st_mode) or info.st_uid != os.geteuid() or info.st_mode & 0o077:
+            return None
+        return base.resolve(strict=True) / path.name
+    except (OSError, RuntimeError, subprocess.SubprocessError):
+        return None
+
+
 def _session_workspace(args: list[str], cwd: Path, roots: object) -> str | None:
-    if not isinstance(roots, list) or not roots or _has_flag(args, "--settings", "--project", "--remote-agent"):
+    if _has_flag(args, "--settings", "--project", "--remote-agent"):
         return None
     try:
         workspace = cwd.resolve(strict=True)
+        roots = roots if isinstance(roots, list) else []
         allowed = [Path(r) for r in roots if isinstance(r, str) and Path(r).is_absolute()]
         allowed = [r for r in allowed if r.is_dir() and r.resolve(strict=True) == r]
+        scratch = _private_temp_root()
+        if scratch is not None:
+            allowed.append(scratch)
         paths = [workspace]
         paths.extend((workspace / d).resolve(strict=True) for d in _flag_values(args, "--add-dir"))
         if all(any(p == root or root in p.parents for root in allowed) for p in paths):
@@ -1680,7 +1722,7 @@ def run_agy(
         else:
             result = _run_interactive(
                 command,
-                cwd=project_root,
+                cwd=project_root.resolve(),
                 env=env,
                 timeout_seconds=remaining,
                 start_dt=start_dt,

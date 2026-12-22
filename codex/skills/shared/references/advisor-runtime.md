@@ -18,6 +18,11 @@ Antigravity (`agy`) is the default. Use `--provider agy|grok`,
 (default home: `~/.codex`). Keep existing provider/model preferences.
 
 Provider options belong in `$CODEX_HOME/agy_cli.json` or `grok_cli.json`.
+For an interactive agy review in a private temporary workspace you created
+for this task, prefix the wrapper command with `CODEX_AGY_TEMP_ROOT="$scratch"`.
+Use the absolute root returned by `mktemp -d` under /tmp or the macOS user
+temp directory, not the brief path. Only do this for known trusted contents.
+Never export it globally, trust the temp base, or select an unrelated directory.
 Antigravity defaults to interactive `agy -i`; `CODEX_AGY_MODE=print` selects `agy -p`.
 Print mode requires CLI support for `--output-format stream-json`. The runner uses
 the terminal result event, then bounds CLI shutdown; a completed result does not

@@ -85,9 +85,16 @@ Use canonical directories containing only trusted projects: all descendants
 qualify, including newly cloned repositories. The working directory and every
 `--add-dir` must resolve inside configured roots. Only the working directory
 is passed as trusted. Existing `--settings` is never overwritten. Without this
-option, trust new workspaces manually in agy before running the advisor.
+option, trust new permanent workspaces manually in agy before running the advisor.
 
-The runner defaults to `Gemini 4 Neon (Medium)`. Omit `model` to follow the
+For a trusted scratch project created for the current task, prefix just the
+advisor command with `CODEX_AGY_TEMP_ROOT="$scratch"`. The root must be an
+absolute, non-symlink directory owned by the current user with no group or
+other permissions, directly under /tmp or the macOS user temp directory.
+This grants session trust to the selected workspace, not to other temp projects.
+Do not export the variable or use it for untrusted code.
+
+The runner defaults to `Gemini Neon (Medium)`. Omit `model` to follow the
 runner default; an explicit `model` is preserved on reinstall and takes precedence
 over the default. Supported model values are maintained in
 `common/scripts/agy_runner.py`; unsupported values produce an actionable error.
